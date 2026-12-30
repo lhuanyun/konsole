@@ -1,0 +1,49 @@
+name: Build Konsole (modified)
+
+on:
+  push:
+    branches:
+      - find-shortcut-return
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:sid
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build g++ pkg-config gettext clang-format \
+            extra-cmake-modules \
+            qt6-base-dev qt6-multimedia-dev libicu-dev libssh-dev libxkbcommon-dev \
+            libkf6bookmarks-dev libkf6config-dev libkf6configwidgets-dev libkf6coreaddons-dev \
+            libkf6crash-dev libkf6dbusaddons-dev libkf6doctools-dev libkf6globalaccel-dev \
+            libkf6guiaddons-dev libkf6i18n-dev libkf6iconthemes-dev libkf6kio-dev \
+            libkf6newstuff-dev libkf6notifications-dev libkf6notifyconfig-dev libkf6parts-dev \
+            libkf6pty-dev libkf6service-dev libkf6textwidgets-dev libkf6widgetsaddons-dev \
+            libkf6windowsystem-dev libkf6xmlgui-dev
+
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=OFF
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Install into staging dir
+        run: DESTDIR="$PWD/stage" cmake --install build
+
+      - name: Package artifact
+        run: tar -C stage -czf konsole-custom-linux-x86_64.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konsole-custom-linux-x86_64
+          path: konsole-custom-linux-x86_64.tar.gz
