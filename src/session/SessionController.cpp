@@ -822,6 +822,22 @@ void SessionController::setupCommonActions()
     findBarAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-find")));
     findBarAction->setText(i18n("Find..."));
 
+    // Custom: extra toolbar buttons that send Ctrl+C / Up / Down to the terminal.
+    auto *sendCtrlCAction = collection->addAction(QStringLiteral("custom-send-ctrl-c"), this, &SessionController::sendCtrlC);
+    sendCtrlCAction->setIcon(QIcon::fromTheme(QStringLiteral("process-stop")));
+    sendCtrlCAction->setText(i18n("Ctrl+C"));
+    sendCtrlCAction->setToolTip(i18n("Send Ctrl+C (interrupt) to the terminal"));
+
+    auto *sendUpAction = collection->addAction(QStringLiteral("custom-send-up"), this, &SessionController::sendUp);
+    sendUpAction->setIcon(QIcon::fromTheme(QStringLiteral("go-up")));
+    sendUpAction->setText(i18n("Up"));
+    sendUpAction->setToolTip(i18n("Send Up arrow to the terminal"));
+
+    auto *sendDownAction = collection->addAction(QStringLiteral("custom-send-down"), this, &SessionController::sendDown);
+    sendDownAction->setIcon(QIcon::fromTheme(QStringLiteral("go-down")));
+    sendDownAction->setText(i18n("Down"));
+    sendDownAction->setToolTip(i18n("Send Down arrow to the terminal"));
+
     _findNextAction = KStandardAction::findNext(this, &SessionController::findNextInHistory, collection);
     _findNextAction->setEnabled(false);
 
@@ -1580,6 +1596,21 @@ void SessionController::updateSearchFilter()
 void SessionController::sendReturn()
 {
     session()->sendText(QStringLiteral("\r"));
+}
+
+void SessionController::sendCtrlC()
+{
+    session()->sendText(QStringLiteral("\x03"));
+}
+
+void SessionController::sendUp()
+{
+    session()->sendText(QStringLiteral("\x1b[A"));
+}
+
+void SessionController::sendDown()
+{
+    session()->sendText(QStringLiteral("\x1b[B"));
 }
 
 void SessionController::searchBarEvent()

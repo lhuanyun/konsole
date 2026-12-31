@@ -83,6 +83,9 @@
         <Action name="edit_copy" />
         <Action name="edit_paste" />
         <Action name="edit_find" />
+        <Action name="custom-send-ctrl-c" />
+        <Action name="custom-send-up" />
+        <Action name="custom-send-down" />
         <Action name="hamburger_menu"/>
     </ToolBar>
 </gui>

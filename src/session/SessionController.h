@@ -281,6 +281,9 @@ private Q_SLOTS:
     void searchHistory(bool showSearchBar);
     void searchBarEvent();
     void sendReturn();
+    void sendCtrlC();
+    void sendUp();
+    void sendDown();
     void searchFrom();
     void findNextInHistory();
     void findPreviousInHistory();
