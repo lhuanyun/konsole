@@ -808,7 +808,19 @@ void SessionController::setupCommonActions()
     _switchProfileMenu->setPopupMode(QToolButton::MenuButtonPopup);
 
     // History
-    _findAction = KStandardAction::find(this, &SessionController::searchBarEvent, collection);
+    // Custom: the toolbar/menu "Find" button now sends a Return (Enter) key to
+    // the terminal instead of opening the find bar.
+    _findAction = collection->addAction(QStringLiteral("edit_find"), this, &SessionController::sendReturn);
+    _findAction->setIcon(QIcon::fromTheme(QStringLiteral("keyboard-enter")));
+    _findAction->setText(i18n("Enter"));
+    _findAction->setToolTip(i18n("Send a Return key to the terminal"));
+
+    // Custom: the find bar can still be opened with Ctrl+Shift+F. This action is
+    // deliberately not referenced from sessionui.rc, so no "Find" button shows
+    // up in the UI.
+    auto *findBarAction = collection->addAction(QStringLiteral("open-find-bar"), this, &SessionController::searchBarEvent);
+    findBarAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-find")));
+    findBarAction->setText(i18n("Find..."));
 
     _findNextAction = KStandardAction::findNext(this, &SessionController::findNextInHistory, collection);
     _findNextAction->setEnabled(false);
@@ -817,12 +829,11 @@ void SessionController::setupCommonActions()
     _findPreviousAction->setEnabled(false);
 
 #ifdef Q_OS_MACOS
-    collection->setDefaultShortcut(_findAction, QKeySequence(Qt::CTRL | Qt::Key_F));
+    collection->setDefaultShortcut(findBarAction, QKeySequence(Qt::CTRL | Qt::Key_F));
     collection->setDefaultShortcut(_findNextAction, QKeySequence(Qt::CTRL | Qt::Key_G));
     collection->setDefaultShortcut(_findPreviousAction, Qt::CTRL | Qt::SHIFT | Qt::Key_G);
 #else
-    // Custom: open the find bar with the Return/Enter key
-    collection->setDefaultShortcut(_findAction, Qt::Key_Return);
+    collection->setDefaultShortcut(findBarAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
     collection->setDefaultShortcut(_findNextAction, Qt::Key_F3);
     collection->setDefaultShortcut(_findPreviousAction, QKeySequence{Qt::SHIFT | Qt::Key_F3});
 #endif
@@ -1564,6 +1575,11 @@ void SessionController::updateSearchFilter()
     if ((_searchFilter != nullptr) && (!_searchBar.isNull())) {
         view()->processFilters();
     }
+}
+
+void SessionController::sendReturn()
+{
+    session()->sendText(QStringLiteral("\r"));
 }
 
 void SessionController::searchBarEvent()

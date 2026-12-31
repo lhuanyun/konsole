@@ -280,6 +280,7 @@ private Q_SLOTS:
     void enableSearchBar(bool showSearchBar);
     void searchHistory(bool showSearchBar);
     void searchBarEvent();
+    void sendReturn();
     void searchFrom();
     void findNextInHistory();
     void findPreviousInHistory();
