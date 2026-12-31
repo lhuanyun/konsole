@@ -4,7 +4,17 @@ on:
   push:
     branches:
       - find-shortcut-return
+    tags:
+      - 'v*-custom*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag for GitHub Release (empty = build only)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -16,7 +26,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git cmake ninja-build g++ pkg-config gettext clang-format \
-            extra-cmake-modules \
+            extra-cmake-modules gh \
             qt6-base-dev qt6-multimedia-dev libicu-dev libssh-dev libxkbcommon-dev \
             libkf6bookmarks-dev libkf6config-dev libkf6configwidgets-dev libkf6coreaddons-dev \
             libkf6crash-dev libkf6dbusaddons-dev libkf6doctools-dev libkf6globalaccel-dev \
@@ -47,3 +57,18 @@ jobs:
         with:
           name: konsole-custom-linux-x86_64
           path: konsole-custom-linux-x86_64.tar.gz
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" konsole-custom-linux-x86_64.tar.gz --clobber
+          else
+            gh release create "$TAG" konsole-custom-linux-x86_64.tar.gz \
+              --title "Konsole custom ${TAG}" \
+              --notes "Custom Konsole build: Enter key as Find shortcut; Ctrl+Shift+F opens find bar." \
+              --target "${GITHUB_SHA}"
+          fi
