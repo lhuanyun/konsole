@@ -64,6 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" konsole-custom-linux-x86_64.tar.gz --clobber
           else
