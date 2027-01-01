@@ -9,7 +9,9 @@
 #include "config-konsole.h"
 
 // Qt
+#include <QAbstractButton>
 #include <QColor>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QMenu>
@@ -17,6 +19,8 @@
 #include <QMouseEvent>
 #include <QScreen>
 #include <QStyleHints>
+#include <QTimer>
+#include <QToolBar>
 #include <QWindow>
 #if HAVE_DBUS
 #include <QDBusConnection>
@@ -106,6 +110,166 @@ QString containerSuffixForSession(const QPointer<Session> &session)
     }
 
     return QStringLiteral(" [%1]").arg(containerName);
+}
+
+// Custom: the toolbar overflow ("extension") row expands upward by default
+// because QToolBarAreaLayout clamps the expanded toolbar to its normal area.
+// Also QToolBar collapses the expanded row as soon as the mouse leaves it.
+// This helper keeps the expanded toolbar growing downward and delays the
+// collapse until the mouse has been outside the toolbar for 3 seconds.
+class ToolBarOverflowHelper : public QObject
+{
+public:
+    explicit ToolBarOverflowHelper(QToolBar *toolBar)
+        : QObject(toolBar)
+        , m_toolBar(toolBar)
+    {
+        m_extButton = toolBar->findChild<QAbstractButton *>(QStringLiteral("qt_toolbar_ext_button"));
+        toolBar->installEventFilter(this);
+
+        m_collapseTimer = new QTimer(this);
+        m_collapseTimer->setSingleShot(true);
+        m_collapseTimer->setInterval(3000);
+        connect(m_collapseTimer, &QTimer::timeout, this, [this]() {
+            onCollapseTimeout();
+        });
+
+        if (m_extButton) {
+            connect(m_extButton, &QAbstractButton::toggled, this, [this](bool expanded) {
+                if (expanded) {
+                    m_normalTop = m_toolBar->y();
+                    fixExpandedGeometry();
+                    QTimer::singleShot(0, this, [this]() {
+                        fixExpandedGeometry();
+                    });
+                } else {
+                    m_collapseTimer->stop();
+                }
+            });
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched != m_toolBar) {
+            return QObject::eventFilter(watched, event);
+        }
+
+        switch (event->type()) {
+        case QEvent::Enter:
+        case QEvent::HoverEnter:
+        case QEvent::HoverMove:
+            m_collapseTimer->stop();
+            break;
+        case QEvent::Leave:
+            if (isExpanded() && !m_forwardingLeave) {
+                startCollapseTimer();
+                return true; // swallow the Leave so QToolBar does not collapse immediately
+            }
+            break;
+        case QEvent::Move:
+        case QEvent::Resize:
+            if (isExpanded()) {
+                fixExpandedGeometry();
+            } else {
+                rememberNormalGeometry();
+            }
+            break;
+        case QEvent::Show:
+            if (!isExpanded()) {
+                rememberNormalGeometry();
+            }
+            break;
+        case QEvent::Hide:
+            m_collapseTimer->stop();
+            break;
+        default:
+            break;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    bool isExpanded() const
+    {
+        return m_extButton && m_extButton->isChecked();
+    }
+
+    void rememberNormalGeometry()
+    {
+        if (m_fixing || !m_toolBar->isVisible()) {
+            return;
+        }
+        const int normalHeight = m_toolBar->sizeHint().height();
+        if (normalHeight > 0 && m_toolBar->height() <= normalHeight + 1) {
+            m_normalTop = m_toolBar->y();
+        }
+    }
+
+    void fixExpandedGeometry()
+    {
+        if (m_fixing || !isExpanded() || !m_toolBar->isVisible()) {
+            return;
+        }
+        const int h = m_toolBar->height();
+        if (h <= 0) {
+            return;
+        }
+        int targetTop = m_normalTop;
+        if (QWidget *parent = m_toolBar->parentWidget()) {
+            const int maxTop = parent->height() - h;
+            if (maxTop >= 0) {
+                targetTop = qBound(0, targetTop, maxTop);
+            }
+        }
+        if (m_toolBar->y() == targetTop) {
+            return;
+        }
+        m_fixing = true;
+        m_toolBar->move(m_toolBar->x(), targetTop);
+        m_toolBar->raise();
+        m_fixing = false;
+    }
+
+    void startCollapseTimer()
+    {
+        if (!m_collapseTimer->isActive()) {
+            m_collapseTimer->start();
+        }
+    }
+
+    void onCollapseTimeout()
+    {
+        if (!isExpanded()) {
+            return;
+        }
+        if (m_toolBar->underMouse()) {
+            return;
+        }
+        // Let QToolBar's own Leave handler collapse the expanded toolbar.
+        m_forwardingLeave = true;
+        QEvent leaveEvent(QEvent::Leave);
+        QCoreApplication::sendEvent(m_toolBar, &leaveEvent);
+        m_forwardingLeave = false;
+    }
+
+    QToolBar *m_toolBar = nullptr;
+    QAbstractButton *m_extButton = nullptr;
+    QTimer *m_collapseTimer = nullptr;
+    int m_normalTop = 0;
+    bool m_fixing = false;
+    bool m_forwardingLeave = false;
+};
+
+void installToolBarOverflowHelper(QWidget *container)
+{
+    auto *toolBar = qobject_cast<QToolBar *>(container);
+    if (!toolBar || toolBar->property("_konsoleOverflowHelper").toBool()) {
+        return;
+    }
+    toolBar->setProperty("_konsoleOverflowHelper", true);
+    new ToolBarOverflowHelper(toolBar);
 }
 
 }
@@ -1350,6 +1514,7 @@ QWidget *MainWindow::createContainer(QWidget *parent, int index, const QDomEleme
     QWidget *createdContainer = KXmlGuiWindow::createContainer(parent, index, element, containerAction);
     if (element.tagName() == QLatin1String("ToolBar")) {
         KAcceleratorManager::setNoAccel(createdContainer);
+        installToolBarOverflowHelper(createdContainer);
     }
     return createdContainer;
 }
